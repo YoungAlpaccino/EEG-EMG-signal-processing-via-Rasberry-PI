@@ -1,0 +1,13 @@
+# Core signal-processing stack (runs anywhere, incl. your Windows PC).
+numpy
+scipy
+matplotlib
+
+# --- Real hardware on the Raspberry Pi (install only on the Pi) -------------
+# Pick what matches your front-end:
+# adafruit-circuitpython-ads1x15   # ADS1115/ADS1015 ADC over I2C
+# brainflow                        # unified API for OpenBCI / Muse / synthetic boards
+
+# --- Optional: richer biosignal analysis -----------------------------------
+# neurokit2   # high-level EEG/EMG/ECG processing + features
+# mne         # full EEG/MEG analysis toolkit
