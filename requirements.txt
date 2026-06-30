@@ -3,6 +3,14 @@ numpy
 scipy
 matplotlib
 
+# ML classification (biosignal/classify.py)
+scikit-learn
+joblib
+
+# Fleet reporting over MQTT (biosignal/reporting.py) - optional; the code falls
+# back to console printing if this isn't installed.
+paho-mqtt
+
 # --- Real hardware on the Raspberry Pi (install only on the Pi) -------------
 # Pick what matches your front-end:
 # adafruit-circuitpython-ads1x15   # ADS1115/ADS1015 ADC over I2C

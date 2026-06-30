@@ -77,10 +77,41 @@ python -m biosignal --signal emg --source hardware
 - Window size: `window_s` (shorter = finer time resolution, noisier).
 - Bands / sample rate / filter range: per signal in [config.py](config.py).
 
-## Next steps to extend it
+## Modes & extras (all implemented)
 
-- **Live streaming** instead of fixed-duration batches (process windows as they arrive).
-- **Classification** — train scikit-learn on features to label states (e.g. EEG
-  eyes-open vs eyes-closed, EMG rest vs contraction).
-- **Fleet reporting** — publish anomalies via MQTT to a central dashboard
-  (ties into the deploy/ auto-update setup).
+### Live streaming — process windows as they arrive
+Instead of one fixed batch, [streaming.py](streaming.py) runs an **online**
+detector: it keeps a rolling baseline of recent normal windows and z-scores each
+new window against it (with a MAD floor so an ultra-quiet baseline doesn't trigger
+false positives). This is the exact processor you'd feed real ADC samples.
+
+```bash
+python -m biosignal --mode stream --signal eeg --duration 12
+python -m biosignal --mode stream --signal emg --realtime   # pace at wall-clock speed
+```
+
+### Fleet reporting over MQTT
+[reporting.py](reporting.py) publishes each anomaly to `biosignal/<device>/anomaly`
+so a central dashboard / sibling Pis can subscribe. No broker? It **falls back to
+console** automatically (so it never crashes for lack of MQTT).
+
+```bash
+python -m biosignal --mode stream --signal eeg --mqtt-broker 192.168.1.10 --device-id pi-07
+```
+
+### ML classification
+[classify.py](classify.py) trains a RandomForest on the features (band powers +
+time stats) to label each window normal/anomaly. Training data is auto-generated
+from the synthetic source's known ground truth; swap in real labeled recordings
+later and the rest is identical. Saves to `models/<signal>_clf.joblib`.
+
+```bash
+python -m biosignal.classify --signal eeg
+python -m biosignal.classify --signal emg
+```
+
+## Further ideas
+
+- Multi-channel (real EEG montages have 8–64 electrodes).
+- A live web dashboard (Flask + the MQTT stream).
+- Better physiology in the synthetic generator (eyes-open alpha suppression, etc.).

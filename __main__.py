@@ -1,19 +1,24 @@
 """
 Command-line entry point.
 
-    python -m biosignal --signal eeg
+    python -m biosignal --signal eeg                       # batch analysis + plot
     python -m biosignal --signal emg --duration 8 --show
-    python -m biosignal --signal eeg --source hardware    # on the Pi with an ADC
+    python -m biosignal --signal eeg --source hardware     # on the Pi with an ADC
+    python -m biosignal --mode stream --signal eeg         # live window-by-window
+    python -m biosignal --mode stream --mqtt-broker 192.168.1.10   # report via MQTT
 """
 
 import argparse
 import json
 
 from .pipeline import analyze
+from .streaming import run_stream
 
 
 def main():
     p = argparse.ArgumentParser(description="EEG/EMG signal analysis pipeline")
+    p.add_argument("--mode", choices=["batch", "stream"], default="batch",
+                   help="batch = one recording + plot; stream = live windows")
     p.add_argument("--signal", choices=["eeg", "emg"], default="eeg",
                    help="signal type to analyze")
     p.add_argument("--duration", type=float, default=10.0,
@@ -24,7 +29,25 @@ def main():
     p.add_argument("--no-plot", action="store_true", help="skip generating the plot")
     p.add_argument("--show", action="store_true", help="open the plot window (needs a display)")
     p.add_argument("--out", default="outputs/result.png", help="where to save the plot")
+    # Streaming-only options:
+    p.add_argument("--realtime", action="store_true",
+                   help="(stream) pace at wall-clock speed instead of as fast as possible")
+    p.add_argument("--mqtt-broker", default=None,
+                   help="(stream) MQTT broker host to publish anomalies to")
+    p.add_argument("--device-id", default="pi-01", help="(stream) this device's id")
     args = p.parse_args()
+
+    if args.mode == "stream":
+        run_stream(
+            signal_type=args.signal,
+            duration_s=args.duration,
+            source=args.source,
+            realtime=args.realtime,
+            broker=args.mqtt_broker,
+            device_id=args.device_id,
+            seed=args.seed,
+        )
+        return
 
     result = analyze(
         signal_type=args.signal,

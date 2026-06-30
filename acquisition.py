@@ -11,6 +11,8 @@ Both return: (signal: np.ndarray, fs: float, truth: list-of-anomaly-segments).
 'truth' is the ground truth for synthetic data (empty for real hardware).
 """
 
+import time
+
 import numpy as np
 
 
@@ -98,25 +100,50 @@ class HardwareSource:
         self.signal_type = signal_type
         self.fs = fs
         self.channel = channel
-        # import board, busio
-        # import adafruit_ads1x15.ads1115 as ADS
-        # from adafruit_ads1x15.analog_in import AnalogIn
-        # i2c = busio.I2C(board.SCL, board.SDA)
-        # self.adc = ADS.ADS1115(i2c)
-        # self.chan = AnalogIn(self.adc, getattr(ADS, f"P{channel}"))
-        raise NotImplementedError(
-            "HardwareSource is a stub. Wire up an ADC (e.g. ADS1115) and implement read(), "
-            "or use BrainFlow for OpenBCI/Muse boards. See the docstring."
-        )
+
+        # Libraries are imported HERE (not at module top) so this whole project
+        # still imports fine on a PC without the Pi hardware libraries installed.
+        try:
+            import board
+            import busio
+            import adafruit_ads1x15.ads1115 as ADS
+            from adafruit_ads1x15.analog_in import AnalogIn
+        except ImportError as e:
+            raise RuntimeError(
+                "Hardware libraries not found. On the Pi run:\n"
+                "  pip install adafruit-blinka adafruit-circuitpython-ads1x15\n"
+                "and enable I2C via: sudo raspi-config -> Interface Options -> I2C.\n"
+                "For OpenBCI/Muse boards use BrainFlow instead."
+            ) from e
+
+        i2c = busio.I2C(board.SCL, board.SDA)
+        self.adc = ADS.ADS1115(i2c)
+        # Faster data rate so we can actually hit higher sample rates (EMG).
+        self.adc.data_rate = 860
+        # Read one channel single-ended (electrode -> A{channel}, reference -> GND).
+        self.chan = AnalogIn(self.adc, getattr(ADS, f"P{channel}"))
 
     def read(self, duration_s: float):
-        # n = int(duration_s * self.fs)
-        # samples = []
-        # for _ in range(n):
-        #     samples.append(self.chan.voltage)
-        #     time.sleep(1 / self.fs)   # crude pacing; real code uses the ADC's data-ready
-        # return np.array(samples), self.fs, []
-        raise NotImplementedError
+        """Block for duration_s, sampling at ~self.fs, return (signal, fs, []).
+
+        Note: the ADS1115 tops out near 860 samples/s, which is fine for EMG up
+        to ~400 Hz but marginal for full EEG - for serious EEG use an ADS1299.
+        This uses simple software pacing; for jitter-free timing read the ADC's
+        data-ready (ALERT/RDY) pin instead.
+        """
+        n = int(duration_s * self.fs)
+        period = 1.0 / self.fs
+        samples = np.empty(n, dtype=np.float64)
+
+        next_t = time.perf_counter()
+        for i in range(n):
+            samples[i] = self.chan.voltage * 1e6  # volts -> microvolts
+            next_t += period
+            sleep_for = next_t - time.perf_counter()
+            if sleep_for > 0:
+                time.sleep(sleep_for)
+
+        return samples, self.fs, []   # no ground-truth anomalies for real data
 
 
 def get_source(source: str, signal_type: str, fs: float, seed: int = 42):

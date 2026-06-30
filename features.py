@@ -10,6 +10,9 @@ Two families:
 import numpy as np
 from scipy.signal import welch
 
+# np.trapz was renamed to np.trapezoid in NumPy 2.0. Support both.
+_trapz = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
+
 
 def band_powers(signal: np.ndarray, fs: float, bands: dict) -> dict:
     """Energy in each named frequency band, via Welch's power spectral density."""
@@ -19,7 +22,7 @@ def band_powers(signal: np.ndarray, fs: float, bands: dict) -> dict:
     powers = {}
     for name, (lo, hi) in bands.items():
         mask = (freqs >= lo) & (freqs < hi)
-        powers[name] = float(np.trapz(psd[mask], freqs[mask])) if mask.any() else 0.0
+        powers[name] = float(_trapz(psd[mask], freqs[mask])) if mask.any() else 0.0
 
     total = sum(powers.values()) or 1.0
     # Relative power (fraction of total) is often more useful than absolute.
